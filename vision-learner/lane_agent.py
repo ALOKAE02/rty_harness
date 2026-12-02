@@ -30,11 +30,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance
 
-# ---- EDIT ME: lane boxes as fractions of the game window (x0, y0, x1, y1) -------------------
+# ---- EDIT ME: lane boxes as fractions of the GAME CANVAS (x0, y0, x1, y1) ------------------
+# Set --region to the game canvas only (exclude Poki's page: the white strip and ads under the game).
+# Calibrated from 3 reference photos (jump barrier, duck barrier, train): at the moment a human should
+# act, the obstacle's near edge is ~55-62% of the way down the canvas and the runner's head ~70%.
+# MID = the runner's lane from just above that trigger line up to the horizon; LEFT/RIGHT = neighbours.
 ZONES = {
-    "LEFT":  (0.08, 0.42, 0.36, 0.70),
-    "MID":   (0.36, 0.42, 0.64, 0.70),
-    "RIGHT": (0.64, 0.42, 0.92, 0.70),
+    "LEFT":  (0.02, 0.30, 0.32, 0.63),
+    "MID":   (0.32, 0.30, 0.68, 0.63),
+    "RIGHT": (0.68, 0.30, 0.98, 0.63),
 }
 CLASSES = ["CLEAR", "JUMP", "ROLL", "SWERVE"]
 ACTIONS = ["JUMP", "ROLL", "SWERVE"]
