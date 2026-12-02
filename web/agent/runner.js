@@ -12,6 +12,8 @@
 // game's own input API: no network, no storage of personal data.
 
 import { bestMove, DEFAULT_WEIGHTS } from "./planner.js";
+import * as memory from "./memory.js";
+import { render as renderPanel } from "./panel.js";
 
 const MAX_REPLANS = 3;
 
@@ -91,6 +93,7 @@ function step() {
     stats.pieces++;
     pendingCheck = { pieceId: plan.pieceId, expectedLines: plan.lines };
     emit("move", { pieceId: plan.pieceId, rotation: plan.rotation, x: plan.x, lines: plan.lines });
+    renderPanel(getStats());
   }
   schedule();
 }
@@ -121,7 +124,12 @@ function finish(reason) {
   const summary = getStats();
   stop(reason);
   if (reason === "gameover" && s) {
-    emit("gameover", { ...summary, score: s.score, lines: s.lines, level: s.level, weights: { ...weights } });
+    const entry = memory.recordGame({
+      ...summary, score: s.score, lines: s.lines, level: s.level,
+      weights: { ...weights }, cause: memory.causeOfDeath(s.board),
+    });
+    renderPanel(null);
+    emit("gameover", entry);
   }
 }
 
@@ -137,7 +145,8 @@ export function start(opts = {}) {
     return false;
   }
   if (typeof opts.speedMs === "number") speedMs = Math.max(0, opts.speedMs);
-  if (opts.weights) weights = { ...DEFAULT_WEIGHTS, ...opts.weights };
+  // play with what memory says is the current strategy, unless told otherwise
+  weights = opts.weights ? { ...DEFAULT_WEIGHTS, ...opts.weights } : memory.getWeights();
 
   Object.assign(stats, newStats(), { startedAt: Date.now() });
   plan = null; pendingCheck = null; linesThisDrop = 0;
@@ -153,6 +162,7 @@ export function start(opts = {}) {
 
   running = true;
   emit("start", { speedMs, weights: { ...weights } });
+  renderPanel(getStats());
   schedule();
   return true;
 }
@@ -167,6 +177,7 @@ export function stop(reason = "stopped") {
   window.removeEventListener("blockfall:stop-agent", onStopEvent);
   if (game && reason !== "esc" && reason !== "gameover") game.setAgentActive(false);
   emit("stop", { reason, ...getStats() });
+  if (reason !== "gameover") renderPanel(null);
 }
 
 export function isRunning() { return running; }
@@ -182,4 +193,8 @@ export function getStats() {
   };
 }
 
-export default { start, stop, isRunning, setSpeed, setWeights, getWeights, getStats };
+export { memory };
+export default { start, stop, isRunning, setSpeed, setWeights, getWeights, getStats, memory };
+
+// show remembered stats as soon as the agent code loads
+renderPanel(null);
