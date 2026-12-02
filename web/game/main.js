@@ -251,8 +251,9 @@ $("btn-ai").onclick = async () => {
   }
   if (engine.getState().status !== "playing") blockfall.start();
   blockfall.setAgentActive(true);
-  runnerApi.start();
+  runnerApi.start({ speedMs: Number($("ai-speed").value) });
 };
+$("ai-speed").onchange = (e) => { if (runnerApi && runnerApi.setSpeed) runnerApi.setSpeed(Number(e.target.value)); e.target.blur(); };
 $("btn-stop-ai").onclick = () => {
   if (runnerApi) runnerApi.stop();
   window.dispatchEvent(new CustomEvent("blockfall:stop-agent"));
