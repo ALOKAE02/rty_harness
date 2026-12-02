@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Surfer Agent (feasibility test)",
-  "version": "0.1.1",
-  "description": "Step 1: checks that we can see the runner game's frames and send it arrow keys. Runs only on Poki.",
+  "name": "Surfer Agent",
+  "version": "0.3.5",
+  "description": "An agent that plays the three-lane runner on Poki for you. A vision model (via a local coach server) calibrates it and teaches it trains vs barriers. Esc stops it.",
   "action": {
     "default_title": "Surfer Agent",
     "default_popup": "popup.html"
@@ -30,12 +30,31 @@
         "https://*.poki-gdn.com/*"
       ],
       "js": [
-        "frame-probe.js"
+        "vision.js",
+        "agent.js"
       ],
       "run_at": "document_start",
       "all_frames": true,
       "match_about_blank": true,
       "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/watch*"
+      ],
+      "js": [
+        "demo-relay.js"
+      ],
+      "run_at": "document_idle"
     }
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "http://127.0.0.1:8787/*"
   ]
 }

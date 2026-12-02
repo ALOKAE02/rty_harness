@@ -6,58 +6,87 @@
   <style>
     :root { --bg: #0d1117; --fg: #e6edf3; --mut: #8b949e; --line: #30363d; --ok: #3fb950; --bad: #f85149; --acc: #f0b429; }
     * { box-sizing: border-box; }
-    body { margin: 0; width: 320px; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, sans-serif; }
-    main { padding: 14px; }
+    body { margin: 0; width: 340px; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, sans-serif; }
+    main { padding: 12px; }
     h1 { margin: 0; font-size: 16px; }
-    .sub { color: var(--mut); margin: 2px 0 12px; font-size: 12px; }
-    .box { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    .sub { color: var(--mut); margin: 2px 0 10px; font-size: 12px; }
+    .box { border: 1px solid var(--line); border-radius: 8px; padding: 9px; margin-bottom: 9px; }
     .label { color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
-    .ok { color: var(--ok); } .bad { color: var(--bad); }
-    #preview { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; object-fit: contain; }
-    .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    button { font: inherit; font-weight: 600; padding: 8px 0; border-radius: 6px; cursor: pointer;
+    .ok { color: var(--ok); } .bad { color: var(--bad); } .ai { color: var(--acc); }
+    #preview { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; }
+    .row { display: flex; gap: 8px; margin-bottom: 9px; }
+    button { flex: 1; font: inherit; font-weight: 700; padding: 9px 0; border-radius: 6px; cursor: pointer;
              background: #21262d; color: var(--fg); border: 1px solid var(--line); }
-    button:hover { border-color: var(--mut); }
-    #seq { width: 100%; margin-top: 6px; background: var(--acc); color: #111; border-color: var(--acc); }
-    .k-up { grid-column: 2; } .k-left { grid-column: 1; } .k-down { grid-column: 2; } .k-right { grid-column: 3; }
+    button:disabled { opacity: .35; cursor: default; }
+    #take { background: var(--ok); color: #04210c; border-color: var(--ok); }
+    #stop { background: var(--acc); color: #1d1400; border-color: var(--acc); }
+    .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; text-align: center; font-size: 11px; }
+    .bar { height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; margin-top: 2px; }
+    .bar i { display: block; height: 100%; background: var(--ok); width: 0; }
     .kv { display: flex; justify-content: space-between; gap: 8px; }
     .kv span:last-child { text-align: right; }
+    .slider { display: grid; grid-template-columns: 96px 1fr 38px; align-items: center; gap: 6px; font-size: 12px; }
+    .slider input { width: 100%; }
+    .legend { color: var(--mut); font-size: 11px; margin-top: 4px; }
+    .legend b { font-weight: 700; }
+    details summary { cursor: pointer; color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+    #diag { font: 11px/1.4 ui-monospace, Consolas, monospace; word-break: break-all; white-space: pre-wrap; margin-top: 6px; }
     .foot { color: var(--mut); font-size: 11px; margin: 0; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Surfer Agent · step 1</h1>
-    <p class="sub">Feasibility test: can it see the game and press keys?</p>
+    <h1>Surfer Agent</h1>
+    <p class="sub">Sees the lanes, dodges, jumps and rolls for you.</p>
 
-    <div class="box">
-      <div class="label">1 · Can it see the game?</div>
-      <div id="status">Checking…</div>
-      <img id="preview" alt="Live preview of the captured game frame">
-      <div class="kv"><span>Frame</span><span id="host">-</span></div>
-      <div class="kv"><span>Canvas</span><span id="size">-</span></div>
-      <div class="kv"><span>Context</span><span id="ctx">-</span></div>
+    <div class="row">
+      <button id="take">▶ Take over</button>
+      <button id="stop" disabled>■ Stop</button>
     </div>
 
     <div class="box">
-      <div class="label">2 · Does the runner react to keys?</div>
-      <div class="keys">
-        <button class="k-up" data-key="ArrowUp">↑ jump</button>
-        <button class="k-left" data-key="ArrowLeft">← left</button>
-        <button class="k-down" data-key="ArrowDown">↓ roll</button>
-        <button class="k-right" data-key="ArrowRight">right →</button>
+      <div class="label">AI coach (vision model via local coach server)</div>
+      <div class="row" style="margin-bottom:6px">
+        <button id="calib">Calibrate with AI</button>
+        <button id="learn">Learn on repeat</button>
+        <button id="trainbtn">Train now</button>
       </div>
-      <button id="seq">Run test sequence (← → → ← ↑ ↓)</button>
-      <div id="keymsg" class="sub" style="margin:6px 0 0"></div>
+      <div id="coach" style="white-space:pre-wrap;font-size:12px">-</div>
     </div>
 
     <div class="box">
-      <div class="label">Diagnostics · frames the extension can see</div>
-      <div id="diag" style="font: 11px/1.4 ui-monospace, Consolas, monospace; word-break: break-all;">Collecting…</div>
+      <div id="status">Checking…</div>
+      <img id="preview" alt="What the agent sees, with lane overlay">
+      <div class="legend"><b style="color:#ff3b30">●</b> train/wall <b style="color:#ffcc00">●</b> low (jump) <b style="color:#5ac8fa">●</b> high (roll) · green box = runner height</div>
+      <div class="bars">
+        <div>left<div class="bar"><i id="b0"></i></div></div>
+        <div>middle<div class="bar"><i id="b1"></i></div></div>
+        <div>right<div class="bar"><i id="b2"></i></div></div>
+      </div>
+      <div class="kv" style="margin-top:6px"><span>Decision</span><span id="why">-</span></div>
+      <div class="kv"><span>This run</span><span id="runsec">-</span></div>
     </div>
 
-    <p class="foot">Start a run in the game first, then watch the runner while you press the buttons.</p>
+    <div class="box">
+      <div class="label">Calibrate: line the white lanes up with the tracks</div>
+      <div id="sliders"></div>
+      <button id="reset" style="margin-top:6px;padding:5px 0;font-weight:600">Reset calibration</button>
+    </div>
+
+    <div class="box">
+      <div class="label">Memory · past runs</div>
+      <div class="kv"><span>Runs</span><span id="runs">0</span></div>
+      <div class="kv"><span>Best</span><span id="best">-</span></div>
+      <div class="kv"><span>Last</span><span id="last">-</span></div>
+    </div>
+
+    <div class="box">
+      <details><summary>Diagnostics</summary><div id="diag">Collecting…</div></details>
+    </div>
+
+    <p class="foot">Start a run in the game, then press Take over. Esc on the page or ■ Stop gives control back. Never presses Space.</p>
   </main>
+  <script src="vision.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
