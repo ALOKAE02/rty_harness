@@ -1,28 +1,36 @@
-// Blockfall browser game: rendering, keyboard, UI. Exposes window.blockfall (contract v1, see PLAN.md).
-import { createEngine, PIECES, TYPES, TYPE_INDEX, WIDTH, HEIGHT } from "./engine.js";
+// Blockfall browser game: rendering, input, juice, UI. Exposes window.blockfall (contract v1, see PLAN.md).
+import { createEngine, PIECES, TYPE_INDEX, WIDTH, HEIGHT } from "./engine.js";
+import { audio, sfx, Particles } from "./fx.js";
 
-const CELL = 30;
-const COLORS = [null, "#f472b6", "#5eead4", "#fbbf24", "#a3e635", "#fb7185", "#818cf8", "#38bdf8"]; // by TYPE_INDEX
+const CELL = 48; // internal canvas px per cell (CSS scales it)
+// [light, dark] per TYPE_INDEX
+const PALETTE = [null, ["#ff8fd0", "#c2358a"], ["#7dfff0", "#00a99d"], ["#ffe08a", "#ee8a1f"], ["#c9ff7a", "#3fb950"],
+                 ["#ff9a9a", "#e0245e"], ["#a5b0ff", "#4448dd"], ["#7fdcff", "#1b7fff"]];
 const $ = (id) => document.getElementById(id);
 
 const engine = createEngine({ autoStart: false });
+const fx = new Particles();
 let agentActive = false;
-let last = 0, acc = 0;
+let acc = 0, last = 0;
+let best = Number(localStorage.getItem("blockfall.best") || 0);
+let combo = -1, shownScore = 0, prevLevel = 1, flashRows = [], flashT = 0, shakeT = 0;
 
-// ---------------- contract ----------------
+// ---------------- contract (frozen v1) ----------------
 const blockfall = {
   version: "1",
   pieces: PIECES,
   getState: () => engine.getState(),
   input(action) {
+    const s = engine.getState();
+    const before = s.piece && action === "hard_drop" ? { ...s.piece } : null;
     const ok = engine.input(action);
-    if (ok) draw();
+    if (ok) onInput(action, before);
     return ok;
   },
-  start(opts) { engine.start(opts || {}); acc = 0; ui(); draw(); },
-  reset() { engine.reset(); acc = 0; ui(); draw(); },
-  pause() { engine.pause(); ui(); draw(); },
-  resume() { engine.resume(); ui(); draw(); },
+  start(opts) { audio.unlock(); engine.start(opts || {}); acc = 0; combo = -1; shownScore = 0; prevLevel = 1; flashRows = []; sfx.start(); ui(); },
+  reset() { engine.reset(); acc = 0; combo = -1; ui(); },
+  pause() { engine.pause(); ui(); },
+  resume() { engine.resume(); ui(); },
   on: (name, cb) => engine.on(name, cb),
   setAgentActive(on) {
     agentActive = !!on;
@@ -34,116 +42,205 @@ const blockfall = {
 };
 window.blockfall = blockfall;
 
-// ---------------- rendering ----------------
+// ---------------- helpers ----------------
 const cv = $("board"), g = cv.getContext("2d");
 const nx = $("next"), ng = nx.getContext("2d");
+const wrap = $("board-wrap");
 
-function tile(ctx, x, y, size, color, alpha = 1) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(x + 1.5, y + 1.5, size - 3, size - 3, 6);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.22)";
-  ctx.fillRect(x + 5, y + 4, size - 10, 3);
-  ctx.globalAlpha = 1;
+function popup(text, cls = "") {
+  wrap.querySelectorAll(".popup." + (cls || "line")).forEach((e) => e.remove());
+  const d = document.createElement("div");
+  d.className = "popup " + (cls || "line"); d.textContent = text;
+  wrap.appendChild(d); setTimeout(() => d.remove(), 1100);
 }
+function shake(level) {
+  wrap.classList.remove("shake1", "shake2"); void wrap.offsetWidth;
+  wrap.classList.add(level > 1 ? "shake2" : "shake1");
+}
+const colorOf = (v) => PALETTE[v][0];
 
-function draw() {
-  const s = engine.getState();
-  g.clearRect(0, 0, cv.width, cv.height);
-  g.strokeStyle = "rgba(255,255,255,0.05)";
-  g.lineWidth = 1;
-  for (let x = 1; x < WIDTH; x++) { g.beginPath(); g.moveTo(x * CELL, 0); g.lineTo(x * CELL, HEIGHT * CELL); g.stroke(); }
-  for (let y = 1; y < HEIGHT; y++) { g.beginPath(); g.moveTo(0, y * CELL); g.lineTo(WIDTH * CELL, y * CELL); g.stroke(); }
-  s.board.forEach((row, y) => row.forEach((v, x) => { if (v) tile(g, x * CELL, y * CELL, CELL, COLORS[v]); }));
-  if (s.piece && s.status !== "over") {
-    const gy = engine.ghostY();
-    const cells = PIECES[s.piece.type][s.piece.rotation], col = COLORS[TYPE_INDEX[s.piece.type]];
-    for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (gy + dy) * CELL, CELL, col, 0.2);
-    for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (s.piece.y + dy) * CELL, CELL, col);
+function onInput(action, before) {
+  if (action === "left" || action === "right") sfx.move();
+  else if (action === "rotate_cw" || action === "rotate_ccw") sfx.rotate();
+  else if (action === "soft_drop") sfx.soft();
+  else if (action === "hard_drop" && before) {
+    sfx.drop(); shake(1);
+    const idx = TYPE_INDEX[before.type];
+    for (const [dx] of PIECES[before.type][before.rotation]) {
+      fx.streak((before.x + dx + 0.5) * CELL, before.y * CELL, (before.y + 6) * CELL, colorOf(idx));
+    }
   }
-  // overlay
-  const msg = { ready: ["BLOCKFALL", "Press Enter to start"], paused: ["PAUSED", "Press P to resume"],
-                over: ["GAME OVER", `Score ${s.score} · Enter to play again`] }[s.status];
-  if (msg) {
-    g.fillStyle = "rgba(10,12,22,0.72)"; g.fillRect(0, 0, cv.width, cv.height);
-    g.fillStyle = "#fff"; g.textAlign = "center";
-    g.font = "700 30px system-ui, sans-serif"; g.fillText(msg[0], cv.width / 2, cv.height / 2 - 8);
-    g.font = "15px system-ui, sans-serif"; g.fillStyle = "#c7cbe0"; g.fillText(msg[1], cv.width / 2, cv.height / 2 + 22);
-  }
-  // next queue
-  ng.clearRect(0, 0, nx.width, nx.height);
-  s.next.slice(0, 3).forEach((t, i) => {
-    const cells = PIECES[t][0], sz = 20;
-    const minx = Math.min(...cells.map((c) => c[0])), maxx = Math.max(...cells.map((c) => c[0]));
-    const miny = Math.min(...cells.map((c) => c[1]));
-    const ox = (nx.width - (maxx - minx + 1) * sz) / 2 - minx * sz;
-    for (const [dx, dy] of cells) tile(ng, ox + dx * sz, 16 + i * 62 + (dy - miny) * sz, sz, COLORS[TYPE_INDEX[t]]);
-  });
 }
 
-function ui() {
+// ---------------- game events -> juice ----------------
+blockfall.on("lock", () => {
+  // the engine emits 'lock' before it removes full rows, so we can see which rows are about to clear
   const s = engine.getState();
-  $("score").textContent = s.score.toLocaleString();
-  $("lines").textContent = s.lines;
-  $("level").textContent = s.level;
-  const playing = s.status === "playing" || s.status === "paused";
-  $("btn-start").textContent = playing ? "Restart" : "Play yourself";
-  $("btn-ai").hidden = agentActive;
-  $("btn-stop-ai").hidden = !agentActive;
-}
-
-// ---------------- gravity loop ----------------
-const interval = (level) => Math.max(90, 800 - (level - 1) * 65);
-function frame(t) {
-  const dt = Math.min(t - last, 250); last = t;
-  const s = engine.getState();
-  if (s.status === "playing") {
-    acc += dt;
-    const iv = interval(s.level);
-    while (acc >= iv) { acc -= iv; engine.tick(); }
-    ui(); draw();
-  }
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame((t) => { last = t; frame(t); });
-
+  const full = [];
+  s.board.forEach((row, y) => { if (row.every((v) => v)) full.push(y); });
+  if (!full.length) { combo = -1; return; }
+  combo++;
+  flashRows = full; flashT = 0.28;
+  full.forEach((y) => s.board[y].forEach((v, x) => fx.burst((x + 0.5) * CELL, (y + 0.5) * CELL, colorOf(v), 3 + full.length * 2, 0.8 + full.length * 0.2)));
+  sfx.clear(full.length); shake(full.length >= 3 ? 2 : 1);
+  popup(["", "SINGLE", "DOUBLE", "TRIPLE", "QUAD ✦"][full.length], full.length === 4 ? "quad" : "");
+  if (combo >= 1) { sfx.combo(combo); setTimeout(() => popup(`COMBO ×${combo + 1}`, "combo"), 220); }
+});
+blockfall.on("lines", () => {
+  const lvl = engine.getState().level;
+  if (lvl > prevLevel) { prevLevel = lvl; sfx.level(); popup(`LEVEL ${lvl}`, "level"); }
+});
 blockfall.on("gameover", (r) => {
+  sfx.over(); shake(2);
+  if (r.score > best) { best = r.score; localStorage.setItem("blockfall.best", String(best)); $("over-best").hidden = false; }
+  else $("over-best").hidden = true;
   blockfall.setAgentActive(false); // hand control back to the human
-  ui(); draw();
+  ui();
   window.dispatchEvent(new CustomEvent("blockfall:gameover", { detail: r }));
 });
 
-// ---------------- keyboard ----------------
-const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "soft_drop", ArrowUp: "rotate_cw",
-               x: "rotate_cw", X: "rotate_cw", z: "rotate_ccw", Z: "rotate_ccw", " ": "hard_drop" };
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    if (agentActive) {
-      window.dispatchEvent(new CustomEvent("blockfall:stop-agent"));
-      blockfall.setAgentActive(false);
+// ---------------- rendering ----------------
+function tile(ctx, x, y, size, v, alpha = 1, glow = 14) {
+  const [lt, dk] = PALETTE[v], p = 2, r = size * 0.22, s = size - p * 2;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.shadowColor = dk; ctx.shadowBlur = glow;
+  const gr = ctx.createLinearGradient(x, y, x + size, y + size);
+  gr.addColorStop(0, lt); gr.addColorStop(1, dk);
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(x + p, y + p, s, s, r); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,.28)"; ctx.beginPath(); ctx.roundRect(x + p + 3, y + p + 3, s - 6, s * 0.28, r * 0.6); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x + p, y + p, s, s, r); ctx.stroke();
+  ctx.restore();
+}
+
+function draw(dt) {
+  const s = engine.getState();
+  g.clearRect(0, 0, cv.width, cv.height);
+  // faint grid
+  g.strokeStyle = "rgba(160,170,255,.07)"; g.lineWidth = 1;
+  for (let x = 1; x < WIDTH; x++) { g.beginPath(); g.moveTo(x * CELL, 0); g.lineTo(x * CELL, HEIGHT * CELL); g.stroke(); }
+  for (let y = 1; y < HEIGHT; y++) { g.beginPath(); g.moveTo(0, y * CELL); g.lineTo(WIDTH * CELL, y * CELL); g.stroke(); }
+  s.board.forEach((row, y) => row.forEach((v, x) => { if (v) tile(g, x * CELL, y * CELL, CELL, v, 1, 10); }));
+  if (s.piece && s.status !== "over") {
+    const gy = engine.ghostY(), idx = TYPE_INDEX[s.piece.type], cells = PIECES[s.piece.type][s.piece.rotation];
+    if (gy > s.piece.y) { // ghost: neon outline
+      g.save(); g.strokeStyle = PALETTE[idx][0]; g.globalAlpha = 0.55; g.lineWidth = 2.5; g.shadowColor = PALETTE[idx][0]; g.shadowBlur = 10;
+      for (const [dx, dy] of cells) { g.beginPath(); g.roundRect((s.piece.x + dx) * CELL + 4, (gy + dy) * CELL + 4, CELL - 8, CELL - 8, 8); g.stroke(); }
+      g.restore();
     }
+    for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (s.piece.y + dy) * CELL, CELL, idx, 1, 22);
+  }
+  if (flashT > 0) { // line-clear flash (rows are already gone from the board; this is a lingering sweep)
+    const a = flashT / 0.28;
+    flashRows.forEach((y) => { g.fillStyle = `rgba(255,255,255,${0.75 * a})`; g.fillRect(0, y * CELL, WIDTH * CELL, CELL); });
+  }
+  fx.draw(g);
+  // next queue
+  ng.clearRect(0, 0, nx.width, nx.height);
+  s.next.slice(0, 3).forEach((t, i) => {
+    const cells = PIECES[t][0], sz = 26, idx = TYPE_INDEX[t];
+    const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
+    const w = (Math.max(...xs) - Math.min(...xs) + 1) * sz;
+    const ox = (nx.width - w) / 2 - Math.min(...xs) * sz, oy = 18 + i * 74 - Math.min(...ys) * sz;
+    for (const [dx, dy] of cells) tile(ng, ox + dx * sz, oy + dy * sz, sz, idx, i === 0 ? 1 : 0.7, 8);
+  });
+}
+
+// ---------------- UI ----------------
+function ui() {
+  const s = engine.getState();
+  $("lines").textContent = s.lines;
+  $("level").textContent = s.level;
+  $("best").textContent = Math.max(best, s.score).toLocaleString();
+  $("lvlbar").style.width = `${(s.lines % 10) * 10}%`;
+  $("combo").textContent = combo >= 1 ? `×${combo + 1}` : "–";
+  $("combo").classList.toggle("hot", combo >= 1);
+  $("btn-ai").hidden = agentActive;
+  $("btn-stop-ai").hidden = !agentActive;
+  $("btn-start").hidden = s.status === "ready";
+  const ov = $("overlay");
+  ov.dataset.state = s.status;
+  ov.hidden = s.status === "playing";
+  $("over-score").textContent = s.score.toLocaleString();
+  $("over-best-val").textContent = best.toLocaleString();
+  $("btn-play").textContent = s.status === "over" ? "Play again" : s.status === "paused" ? "Resume" : "Play";
+  $("sound").textContent = audio.muted ? "🔇" : "🔊";
+}
+
+// ---------------- main loop (gravity + smooth key repeat + fx) ----------------
+const interval = (level) => Math.max(80, 820 - (level - 1) * 68);
+const held = {};              // key -> time held (ms) and repeat accumulator
+const DAS = 150, ARR = 42, SOFT = 34;
+function repeatKeys(dt) {
+  if (agentActive || engine.getState().status !== "playing") return;
+  for (const k of ["ArrowLeft", "ArrowRight", "ArrowDown"]) {
+    const h = held[k]; if (!h) continue;
+    h.t += dt;
+    const delay = k === "ArrowDown" ? 0 : DAS, rate = k === "ArrowDown" ? SOFT : ARR;
+    if (h.t >= delay) {
+      h.acc += dt;
+      while (h.acc >= rate) { h.acc -= rate; blockfall.input(k === "ArrowLeft" ? "left" : k === "ArrowRight" ? "right" : "soft_drop"); }
+    }
+  }
+}
+function frame(t) {
+  const dt = Math.min(t - last, 100); last = t;
+  const s = engine.getState();
+  if (s.status === "playing") {
+    acc += dt; const iv = interval(s.level);
+    while (acc >= iv) { acc -= iv; engine.tick(); }
+    repeatKeys(dt);
+  }
+  fx.update(dt / 1000); flashT = Math.max(0, flashT - dt / 1000);
+  const sc = engine.getState().score;
+  shownScore += (sc - shownScore) * Math.min(1, dt / 90); if (Math.abs(sc - shownScore) < 1) shownScore = sc;
+  $("score").textContent = Math.round(shownScore).toLocaleString();
+  if (s.status === "playing") ui();
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+
+// ---------------- keyboard ----------------
+const KEYS = { ArrowUp: "rotate_cw", x: "rotate_cw", X: "rotate_cw", z: "rotate_ccw", Z: "rotate_ccw", " ": "hard_drop" };
+window.addEventListener("keydown", (e) => {
+  audio.unlock();
+  if (e.key === "Escape") {
+    if (agentActive) { window.dispatchEvent(new CustomEvent("blockfall:stop-agent")); blockfall.setAgentActive(false); }
     return;
   }
+  if (e.key === "m" || e.key === "M") { audio.toggle(); ui(); return; }
   if (agentActive) return; // human game keys are ignored while the AI plays
   const s = engine.getState();
-  if (e.key === "Enter" || (e.key === " " && (s.status === "ready" || s.status === "over"))) {
-    if (s.status === "ready" || s.status === "over") { blockfall.start(); e.preventDefault(); }
-    return;
+  if (e.key === "Enter" || e.key === " ") {
+    if (s.status === "ready" || s.status === "over") { blockfall.start(); e.preventDefault(); return; }
+    if (e.key === "Enter" && s.status === "paused") { blockfall.resume(); return; }
   }
   if (e.key === "p" || e.key === "P") { s.status === "paused" ? blockfall.resume() : blockfall.pause(); return; }
+  if (["ArrowLeft", "ArrowRight", "ArrowDown"].includes(e.key)) {
+    e.preventDefault();
+    if (!e.repeat) { held[e.key] = { t: 0, acc: 0 }; blockfall.input(e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : "soft_drop"); }
+    return;
+  }
   const action = KEYS[e.key];
-  if (action) { e.preventDefault(); if (!e.repeat || action !== "hard_drop") blockfall.input(action); }
+  if (action) { e.preventDefault(); if (!e.repeat) blockfall.input(action); }
 });
+window.addEventListener("keyup", (e) => { delete held[e.key]; });
+window.addEventListener("blur", () => { for (const k in held) delete held[k]; });
+document.addEventListener("visibilitychange", () => { if (document.hidden && !agentActive) blockfall.pause(); });
+
+// touch / click controls
+document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("pointerdown", (e) => {
+  e.preventDefault(); audio.unlock(); if (!agentActive) blockfall.input(b.dataset.act);
+}));
 
 // ---------------- buttons + AI hookup ----------------
 let runnerApi = null;
 const msg = (t) => { $("agent-msg").textContent = t || ""; };
-
+$("btn-play").onclick = () => { const s = engine.getState().status; s === "paused" ? blockfall.resume() : blockfall.start(); };
 $("btn-start").onclick = () => { blockfall.start(); $("btn-start").blur(); };
+$("sound").onclick = () => { audio.unlock(); audio.toggle(); ui(); $("sound").blur(); };
 $("btn-ai").onclick = async () => {
-  msg("");
+  msg(""); audio.unlock();
   try {
     if (!runnerApi) {
       const mod = await import("../agent/runner.js");
@@ -165,4 +262,5 @@ $("btn-stop-ai").onclick = () => {
 };
 window.addEventListener("blockfall:stop-agent", () => blockfall.setAgentActive(false));
 
-ui(); draw();
+ui();
+requestAnimationFrame((t) => { last = t; frame(t); });

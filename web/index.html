@@ -2,58 +2,83 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blockfall · a falling-block game an AI can play</title>
-  <meta name="description" content="Blockfall: an original falling-block puzzle game. Play it yourself, or hand the keyboard to an AI agent.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Blockfall · drop. clear. chase the combo.</title>
+  <meta name="description" content="Blockfall: a fast, original falling-block puzzle game. Play it yourself, or hand the keyboard to an AI agent.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Block<span>fall</span></h1>
-    <p>Play it yourself, or let an AI agent take over.</p>
-  </header>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
-  <main>
+  <div class="app">
+    <aside class="side left">
+      <div class="brand">Block<span>fall</span></div>
+      <div class="card score">
+        <label>Score</label><b id="score">0</b>
+        <div class="sub"><label>Best</label><span id="best">0</span></div>
+      </div>
+      <div class="card row2">
+        <div><label>Lines</label><b id="lines">0</b></div>
+        <div><label>Combo</label><b id="combo">–</b></div>
+      </div>
+      <div class="card">
+        <label>Level <b id="level" class="inline">1</b></label>
+        <div class="bar"><i id="lvlbar"></i></div>
+      </div>
+      <div class="card keys">
+        <label>Controls</label>
+        <ul>
+          <li><kbd>←</kbd><kbd>→</kbd> move</li>
+          <li><kbd>↑</kbd> / <kbd>X</kbd> rotate · <kbd>Z</kbd> back</li>
+          <li><kbd>↓</kbd> soft drop</li>
+          <li><kbd>Space</kbd> hard drop</li>
+          <li><kbd>P</kbd> pause · <kbd>M</kbd> sound</li>
+        </ul>
+      </div>
+    </aside>
+
     <section class="stage">
-      <div class="board-wrap">
-        <canvas id="board" width="300" height="600" aria-label="Game board"></canvas>
-        <div id="ai-badge" class="badge" hidden>● AI PLAYING <small>Esc to take back control</small></div>
+      <div id="board-wrap" class="board-wrap">
+        <canvas id="board" width="480" height="960" aria-label="Game board"></canvas>
+        <div id="ai-badge" class="badge" hidden>● AI PLAYING <small>Esc to take over</small></div>
+        <div id="overlay" class="overlay" data-state="ready">
+          <div class="ov-ready"><div class="logo">Block<span>fall</span></div><p>Drop. Clear. Chase the combo.</p></div>
+          <div class="ov-paused"><h2>Paused</h2></div>
+          <div class="ov-over">
+            <h2>Game over</h2>
+            <div class="final"><span id="over-score">0</span><small>points</small></div>
+            <div id="over-best" class="newbest" hidden>★ New best!</div>
+            <small class="mut">Best <span id="over-best-val">0</span></small>
+          </div>
+          <button id="btn-play" class="primary">Play</button>
+          <small class="mut hint">or press <kbd>Enter</kbd></small>
+        </div>
+      </div>
+      <div class="touch" aria-label="Touch controls">
+        <button data-act="left">◀</button><button data-act="rotate_cw">⟳</button><button data-act="right">▶</button>
+        <button data-act="soft_drop">▼</button><button data-act="hard_drop">⤓</button>
       </div>
     </section>
 
-    <aside>
-      <div class="panel stats">
-        <div><label>Score</label><b id="score">0</b></div>
-        <div><label>Lines</label><b id="lines">0</b></div>
-        <div><label>Level</label><b id="level">1</b></div>
+    <aside class="side right">
+      <div class="card">
+        <div class="cardhead"><label>Next</label><button id="sound" class="icon" title="Sound (M)">🔊</button></div>
+        <canvas id="next" width="140" height="230"></canvas>
       </div>
-      <div class="panel">
-        <label>Next</label>
-        <canvas id="next" width="110" height="190"></canvas>
-      </div>
-      <div class="panel buttons">
-        <button id="btn-start">Play yourself</button>
+      <div class="card ai">
+        <label>AI agent</label>
         <button id="btn-ai" class="ai">Let the AI play</button>
         <button id="btn-stop-ai" class="stop" hidden>Stop AI</button>
+        <button id="btn-start" class="ghost" hidden>Restart</button>
         <p id="agent-msg" class="note" role="status"></p>
         <p class="note">Or use the <b>Blockfall AI extension</b>: click its icon, then <b>Take over</b>.</p>
       </div>
-      <div class="panel">
+      <div class="card">
         <label>Agent stats</label>
         <div id="agent-stats"><span class="note">No AI games yet.</span></div>
       </div>
-      <div class="panel keys">
-        <label>Controls</label>
-        <p>← → move · ↓ soft drop · ↑ / X rotate · Z rotate back · Space hard drop · P pause · Enter start</p>
-      </div>
     </aside>
-  </main>
-
-  <section class="how">
-    <h2>How it works</h2>
-    <p>Blockfall is our own game; its engine is plain JavaScript with no rendering code, so the exact same rules run in your browser and inside the AI's practice games.
-       The AI is a harness around the game: it reads the board through a small API, simulates every placement, presses the keys, checks that each piece landed where planned, and between games tunes its own strategy by playing fast headless games. It can only act on this game, and <b>Esc</b> or <b>Stop AI</b> hands control straight back to you.</p>
-  </section>
+  </div>
 
   <footer>NPCs · RTY Buildathon #2 · roadtoycmu</footer>
   <script type="module" src="game/main.js"></script>
