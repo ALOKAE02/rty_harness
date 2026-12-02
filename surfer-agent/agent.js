@@ -31,6 +31,7 @@
   let repeat = false;
   let lane = 1, lastLane = 0, lastVertical = 0, lastAction = null, lastWhy = "";
   let lanes = null, prevPixels = null, stillSince = 0, motionAt = 0, lastMotion = 1;
+  let lastHover = 0, hoverPresses = 0; // hoverboard: survive a hit (uses an in-game item, never money)
   let vstate = V.newState(), idleState = V.newState();
   let run = null, runsThisSession = 0;
   let coach = { inflight: 0, lastActedOn: 0, labels: 0, sinceTrain: 0, lastAdvice: "", lastLabel: null, trained: null, busy: false, lastSent: 0, error: "", calibrated: null };
@@ -151,30 +152,50 @@
     remember(situation, move);
   }
 
+  // Your rules (pre-states), each with a choice the agent learns from crashes:
+  //  barrier in my lane      → try jump or duck; learn which survives (per barrier type)
+  //  nothing in my lane      → keep going, no unnecessary jumps/rolls
+  //  train in my lane        → go left or right; learn which (per lane); a ramp beside me wins
+  //  ramp ("ladder") ahead   → take it (stay in lane and run up)
+  //  coins in a clear lane   → follow them
+  let lastBarrier = null; // { kind, at } from the AI's latest label, used to time jump/duck
+  function laneMove(target, why) {
+    act(target < lane ? "ArrowLeft" : "ArrowRight", why, performance.now());
+  }
+  function barrierMove(kind) {
+    const sit = `${kind.replace("_", " ")} in my lane`;
+    const m = choose(sit, ["jump", "duck"], kind === "low_barrier" ? "jump" : "duck");
+    act(m === "jump" ? "ArrowUp" : "ArrowDown", `learned: ${sit} → ${m}`, performance.now());
+    remember(sit, m);
+  }
   function decideFromLabel(res) {
     const mine = res[NAMES[lane]];
     const dist = res.distance_in_my_lane; // none | far | medium | close
-    const clearSide = [lane - 1, lane + 1].some((l) => l >= 0 && l <= 2 && res[NAMES[l]] === "clear");
-    if (res.on_train_roof) {
-      const sit = "on a roof";
-      const m = choose(sit, ["stay", "jump", ...(clearSide ? ["switch"] : [])], "stay");
-      return perform(m, sit, `learned: ${sit} → ${m}`, res);
+    const side = [lane - 1, lane + 1].filter((l) => l >= 0 && l <= 2);
+    lastBarrier = null;
+    if (res.on_train_roof) { lastWhy = "on a roof → keep going"; return; }
+    if (mine === "ramp") { lastWhy = "ramp ahead → take it"; return; }
+    if (mine === "train") {
+      const ramp = side.find((l) => res[NAMES[l]] === "ramp");
+      if (ramp !== undefined) return laneMove(ramp, "train in my lane, ramp beside → take the ramp");
+      const open = side.filter((l) => res[NAMES[l]] !== "train");
+      if (!open.length) { if (dist === "close") act("ArrowUp", "trains everywhere → jump", performance.now()); return; }
+      const sit = `train in my lane (I'm ${NAMES[lane]})`;
+      const names = open.map((l) => (l < lane ? "left" : "right"));
+      const coinSide = res.coins_in !== "none" && open.includes(NAMES.indexOf(res.coins_in)) ? (NAMES.indexOf(res.coins_in) < lane ? "left" : "right") : null;
+      const m = choose(sit, names, coinSide || (names.includes("right") ? "right" : names[0]));
+      remember(sit, m);
+      return laneMove(m === "left" ? lane - 1 : lane + 1, `learned: ${sit} → go ${m}`);
     }
-    if (mine === "train" || mine === "low_barrier" || mine === "high_barrier") {
-      if (dist === "far" || dist === "none") return; // too early to commit
-      const sit = `${mine.replace("_", " ")} ${dist}, ${clearSide ? "clear lane beside" : "no clear lane"}`;
-      const favourite = mine === "train" ? (clearSide ? "switch" : "jump") : mine === "low_barrier" ? "jump" : "roll";
-      const moves = ["jump", "roll", ...(clearSide ? ["switch"] : [])];
-      const m = choose(sit, moves, favourite);
-      return perform(m, sit, `learned: ${sit} → ${m}`, res);
+    if (mine === "low_barrier" || mine === "high_barrier") {
+      lastBarrier = { kind: mine, at: performance.now() };
+      if (dist === "close" || dist === "medium") barrierMove(mine); // label is ~1 s old
+      return;
     }
-    // my lane is clear: follow the coins if they're in a clear lane beside me
+    // my lane is clear: follow coins if they're in a clear neighbour, else keep going
     const coinLane = NAMES.indexOf(res.coins_in);
-    if (coinLane >= 0 && coinLane !== lane && Math.abs(coinLane - lane) === 1 && res[res.coins_in] === "clear") {
-      const sit = "coins in the clear lane beside me";
-      const m = choose(sit, ["follow_coins", "stay"], "follow_coins");
-      return perform(m, sit, `learned: ${sit} → ${m}`, res);
-    }
+    if (coinLane >= 0 && side.includes(coinLane) && res[NAMES[coinLane]] === "clear") return laneMove(coinLane, "lane clear, coins beside → follow the coins");
+    lastWhy = "nothing in the way → keep going";
   }
 
   async function trainNow() {
@@ -248,12 +269,16 @@
       else if (m < 0.004) lastWhy = "screen not moving: waiting";
       else {
         const d = V.decide(relative(lanes), lane, cfg);
-        if (d.action && performance.now() - lastVertical > 500 && performance.now() - lastLane > 220) {
-          const sit = `reflex: ${d.why}`;
-          const m = choose(sit, ["obey", "ignore"], "obey");
-          if (m === "obey") act(d.action, d.why, now); else lastWhy = `learned to ignore reflex "${d.why}"`;
-          remember(sit, m);
+        const vertical = d.action === "ArrowUp" || d.action === "ArrowDown";
+        if (vertical && lastBarrier && performance.now() - lastBarrier.at < 1800 && performance.now() - lastVertical > 500) {
+          barrierMove(lastBarrier.kind); lastBarrier = null; // AI said what, the fast eye says when
         } else lastWhy = d.why;
+      }
+      // keep a hoverboard on: Space only activates one when none is active, so pressing
+      // every 3 s re-activates right after a board breaks (while the player has boards left)
+      if (cfg.hoverboard === true && vstate.frames > V.WARMUP && m > 0.004 && now - lastHover > 3000) {
+        press(" "); lastHover = now; hoverPresses++;
+        if (run) run.actions.hoverboard = (run.actions.hoverboard || 0) + 1;
       }
       if (mode === "learn" && coach.inflight < 2 && now - coach.lastSent > 600 && vstate.frames > V.WARMUP && m > 0.004) {
         coach.lastSent = now; sendLabel();
@@ -278,6 +303,7 @@
   function start() {
     if (running || !isGameFrame()) return;
     running = true; lane = 1; vstate = V.newState(); prevPixels = null; motionAt = 0; lastMotion = 1;
+    lastHover = performance.now() - 2000; // first board ~1 s after the run starts
     stillSince = performance.now();
     run = { start: Date.now(), actions: {} }; runsThisSession++;
     raf = requestAnimationFrame(step);

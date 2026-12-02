@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Surfer Agent",
-  "version": "0.3.6",
+  "version": "0.3.8",
   "description": "An agent that plays the three-lane runner on Poki for you. A vision model (via a local coach server) calibrates it and teaches it trains vs barriers. Esc stops it.",
   "action": {
     "default_title": "Surfer Agent",

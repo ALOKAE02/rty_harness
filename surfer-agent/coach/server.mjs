@@ -87,7 +87,7 @@ async function calibrate(image) {
 }
 
 // ---------- label ----------
-const KINDS = ["clear", "train", "low_barrier", "high_barrier"];
+const KINDS = ["clear", "train", "low_barrier", "high_barrier", "ramp"];
 const LABEL_SCHEMA = {
   type: "object", additionalProperties: false,
   properties: {
@@ -103,7 +103,7 @@ const LABEL_SCHEMA = {
 };
 async function label(image) {
   return vision(
-    `You are a coach labelling screenshots of ${GAME} Obstacle types: "train" = a train car or wall filling the lane (must change lane, or be on top of it); "low_barrier" = a short barrier the runner must JUMP over; "high_barrier" = an overhead sign/barrier the runner must ROLL under; "clear" = nothing dangerous. Coins, ramps and scenery are "clear".`,
+    `You are a coach labelling screenshots of ${GAME} Obstacle types: "train" = a train car or wall filling the lane (must change lane, or be on top of it); "low_barrier" = a short barrier the runner must JUMP over; "high_barrier" = an overhead sign/barrier the runner must ROLL under; "clear" = nothing dangerous. "ramp" = a ramp/ladder leading up onto a train roof. Coins and scenery are "clear".`,
     "Also say which lane has the nearest coins ahead (or none). For each lane, what is the NEAREST obstacle in the stretch just ahead of the runner (roughly the nearer half of the visible track)? Which lane is the runner in? Give one short sentence of advice (what the runner should do now). If this is a menu, dialog or crash screen, set is_gameplay false.",
     image, LABEL_SCHEMA);
 }
