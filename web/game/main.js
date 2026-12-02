@@ -130,7 +130,7 @@ function draw(dt) {
   }
   if (flashT > 0) { // line-clear flash (rows are already gone from the board; this is a lingering sweep)
     const a = flashT / 0.28;
-    flashRows.forEach((y) => { g.fillStyle = `rgba(190,255,205,${0.8 * a})`; g.fillRect(0, y * CELL, WIDTH * CELL, CELL); });
+    flashRows.forEach((y) => { g.globalAlpha = 0.8 * a; g.fillStyle = theme().hi; g.fillRect(0, y * CELL, WIDTH * CELL, CELL); g.globalAlpha = 1; });
   }
   fx.draw(g);
   // next queue
