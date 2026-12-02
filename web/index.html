@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blockfall · a falling-block game an AI can play</title>
+  <meta name="description" content="Blockfall: an original falling-block puzzle game. Play it yourself, or hand the keyboard to an AI agent.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Block<span>fall</span></h1>
+    <p>Play it yourself, or let an AI agent take over.</p>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="board-wrap">
+        <canvas id="board" width="300" height="600" aria-label="Game board"></canvas>
+        <div id="ai-badge" class="badge" hidden>● AI PLAYING <small>Esc to take back control</small></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="panel stats">
+        <div><label>Score</label><b id="score">0</b></div>
+        <div><label>Lines</label><b id="lines">0</b></div>
+        <div><label>Level</label><b id="level">1</b></div>
+      </div>
+      <div class="panel">
+        <label>Next</label>
+        <canvas id="next" width="110" height="190"></canvas>
+      </div>
+      <div class="panel buttons">
+        <button id="btn-start">Start</button>
+        <button id="btn-ai" class="ai">Let the AI play</button>
+        <button id="btn-stop-ai" class="stop" hidden>Stop AI</button>
+        <p id="agent-msg" class="note" role="status"></p>
+      </div>
+      <div class="panel">
+        <label>Agent stats</label>
+        <div id="agent-stats"><span class="note">No AI games yet.</span></div>
+      </div>
+      <div class="panel keys">
+        <label>Controls</label>
+        <p>← → move · ↓ soft drop · ↑ / X rotate · Z rotate back · Space hard drop · P pause · Enter start</p>
+      </div>
+    </aside>
+  </main>
+
+  <section class="how">
+    <h2>How it works</h2>
+    <p>Blockfall is our own game; its engine is plain JavaScript with no rendering code, so the exact same rules run in your browser and inside the AI's practice games.
+       The AI is a harness around the game: it reads the board through a small API, simulates every placement, presses the keys, checks that each piece landed where planned, and between games tunes its own strategy by playing fast headless games. It can only act on this game, and <b>Esc</b> or <b>Stop AI</b> hands control straight back to you.</p>
+  </section>
+
+  <footer>NPCs · RTY Buildathon #2 · roadtoycmu</footer>
+  <script type="module" src="game/main.js"></script>
+</body>
+</html>

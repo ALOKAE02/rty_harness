@@ -1,0 +1,22 @@
+:root{--bg:#0d1020;--panel:#161a30;--line:#262b4a;--text:#e9ebf7;--mute:#98a0c4;--accent:#5eead4;--ai:#f472b6}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#1b2150 0,transparent 60%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{text-align:center;padding:22px 16px 6px}
+h1{margin:0;font-size:34px;letter-spacing:.02em}h1 span{color:var(--accent)}header p{margin:2px 0 0;color:var(--mute)}
+main{display:flex;gap:28px;justify-content:center;align-items:flex-start;flex-wrap:wrap;padding:18px 16px}
+.board-wrap{position:relative;border:2px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45);background:#0a0c18}
+#board{display:block}
+body.ai-on .board-wrap{border-color:var(--ai);box-shadow:0 0 0 3px rgba(244,114,182,.25),0 20px 60px rgba(0,0,0,.45)}
+.badge{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--ai);color:#2a0a1b;font-weight:800;padding:4px 14px;border-radius:999px;white-space:nowrap;font-size:13px}
+.badge small{font-weight:600;opacity:.8;margin-left:6px}
+aside{width:250px;display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+label{display:block;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.stats b{font-size:22px;font-variant-numeric:tabular-nums}
+#next{display:block;margin:0 auto}
+button{width:100%;margin-bottom:8px;padding:10px;border:0;border-radius:9px;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;background:var(--accent);color:#06251f}
+button.ai{background:var(--ai);color:#2a0a1b}button.stop{background:#fb7185;color:#2c0710}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #fff}
+.note{color:var(--mute);font-size:13px;margin:0}.keys p{margin:0;color:var(--mute);font-size:13px}
+.how{max-width:760px;margin:10px auto 0;padding:0 18px;color:var(--mute)}.how h2{color:var(--text);font-size:18px}
+footer{text-align:center;color:var(--mute);padding:28px 16px;font-size:13px}
+@media(max-width:640px){aside{width:100%}}
