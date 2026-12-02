@@ -96,14 +96,15 @@ const LABEL_SCHEMA = {
     left: { type: "string", enum: KINDS }, middle: { type: "string", enum: KINDS }, right: { type: "string", enum: KINDS },
     distance_in_my_lane: { type: "string", enum: ["none", "far", "medium", "close"] },
     on_train_roof: { type: "boolean" },
+    coins_in: { type: "string", enum: ["none", "left", "middle", "right"] },
     advice: { type: "string" },
   },
-  required: ["is_gameplay", "runner_lane", "left", "middle", "right", "distance_in_my_lane", "on_train_roof", "advice"],
+  required: ["is_gameplay", "runner_lane", "left", "middle", "right", "distance_in_my_lane", "on_train_roof", "coins_in", "advice"],
 };
 async function label(image) {
   return vision(
     `You are a coach labelling screenshots of ${GAME} Obstacle types: "train" = a train car or wall filling the lane (must change lane, or be on top of it); "low_barrier" = a short barrier the runner must JUMP over; "high_barrier" = an overhead sign/barrier the runner must ROLL under; "clear" = nothing dangerous. Coins, ramps and scenery are "clear".`,
-    "For each lane, what is the NEAREST obstacle in the stretch just ahead of the runner (roughly the nearer half of the visible track)? Which lane is the runner in? Give one short sentence of advice (what the runner should do now). If this is a menu, dialog or crash screen, set is_gameplay false.",
+    "Also say which lane has the nearest coins ahead (or none). For each lane, what is the NEAREST obstacle in the stretch just ahead of the runner (roughly the nearer half of the visible track)? Which lane is the runner in? Give one short sentence of advice (what the runner should do now). If this is a menu, dialog or crash screen, set is_gameplay false.",
     image, LABEL_SCHEMA);
 }
 

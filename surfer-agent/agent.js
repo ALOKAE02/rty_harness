@@ -88,28 +88,93 @@
     }
     if (res.is_gameplay && running && sentAt > coach.lastActedOn) {
       coach.lastActedOn = sentAt;
-      const names = ["left", "middle", "right"];
-      const mine = res[names[lane]];
-      const dist = res.distance_in_my_lane; // none | far | medium | close
-      const now2 = performance.now();
-      // Playbook learned from the expert video (PLAYBOOK.md):
-      //  train in my lane → move to a clear lane, right first (the expert reacts when it's close;
-      //    we act as soon as it's seen because our eyes are ~1 s slow)
-      //  low barrier → jump when close; high barrier → roll when close (too early = land on it)
-      //  on a train roof → keep running
-      if (res.on_train_roof) { lastWhy = "playbook: on a roof → keep running"; }
-      else if (mine === "train") {
-        const options = [lane + 1, lane - 1].filter((l) => l >= 0 && l <= 2 && res[names[l]] === "clear");
-        if (options.length) act(options[0] < lane ? "ArrowLeft" : "ArrowRight", `playbook: train in my lane → move to clear ${names[options[0]]} lane`, now2);
-        else if (dist === "close") act("ArrowUp", "playbook: trains everywhere, close → jump", now2);
-      } else if (mine === "low_barrier" || mine === "high_barrier") {
-        const key = mine === "low_barrier" ? "ArrowUp" : "ArrowDown";
-        const verb = mine === "low_barrier" ? "jump" : "roll";
-        // the label is ~1 s old, so "medium" when sent is about "close" now
-        if (dist === "close" || dist === "medium") act(key, `playbook: ${mine.replace("_", " ")} ${dist} → ${verb}`, now2);
-      }
+      decideFromLabel(res);
     }
     if (coach.sinceTrain >= 10) { coach.sinceTrain = 0; await trainNow(); }
+  }
+
+  // ---------- learning from crashes ----------
+  // lessons[situation][move] = { tries, crashes }. Before each move we pick the one with
+  // the lowest crash rate for this situation (the video playbook's move starts as the
+  // favourite); when a run ends, the moves of the last few seconds take the blame.
+  let lessons = {};
+  chrome.storage.local.get("lessons").then((r) => { lessons = r.lessons || {}; }).catch(() => {});
+  const recentMoves = [];
+  let lastLesson = "";
+  const NAMES = ["left", "middle", "right"];
+
+  function choose(situation, candidates, favourite) {
+    const row = lessons[situation] || {};
+    let best = null;
+    for (const m of candidates) {
+      const s = row[m] || { tries: 0, crashes: 0 };
+      const bonus = m === favourite ? 2 : 0; // the playbook's move gets 2 free "safe" tries
+      const risk = (s.crashes + 0.5) / (s.tries + bonus + 1);
+      if (!best || risk < best.risk - 1e-9) best = { m, risk };
+    }
+    return best.m;
+  }
+  function remember(situation, move) {
+    const row = (lessons[situation] = lessons[situation] || {});
+    const s = (row[move] = row[move] || { tries: 0, crashes: 0 });
+    s.tries++;
+    recentMoves.push({ situation, move, at: performance.now() });
+    while (recentMoves.length > 30) recentMoves.shift();
+  }
+  function blameCrash() {
+    // the crash is detected ~2 s after the screen freezes: blame moves from the 4.5 s before
+    const now = performance.now();
+    const blamed = recentMoves.filter((r) => now - r.at < 4500);
+    for (const r of blamed) lessons[r.situation][r.move].crashes++;
+    const last = blamed[blamed.length - 1];
+    lastLesson = last ? `crashed after "${last.move}" when ${last.situation}: will avoid it there` : "crashed with no recent move: nothing to blame";
+    recentMoves.length = 0;
+    chrome.storage.local.set({ lessons }).catch(() => {});
+  }
+  function topLessons() {
+    const out = [];
+    for (const [sit, row] of Object.entries(lessons)) for (const [m, s] of Object.entries(row)) if (s.tries >= 2) out.push(`${sit} → ${m}: ${s.crashes}/${s.tries} crashed`);
+    return out.sort().slice(0, 12);
+  }
+
+  // A move is one of: jump, roll, switch (to a clear lane, coins first, right first), stay, follow_coins
+  function perform(move, situation, why, res) {
+    const now = performance.now();
+    if (move === "jump") act("ArrowUp", why, now);
+    else if (move === "roll") act("ArrowDown", why, now);
+    else if (move === "switch" || move === "follow_coins") {
+      const clear = [lane + 1, lane - 1].filter((l) => l >= 0 && l <= 2 && res[NAMES[l]] === "clear");
+      clear.sort((x, y) => (res.coins_in === NAMES[y]) - (res.coins_in === NAMES[x]));
+      if (!clear.length) return;
+      act(clear[0] < lane ? "ArrowLeft" : "ArrowRight", why, now);
+    } else lastWhy = why; // stay
+    remember(situation, move);
+  }
+
+  function decideFromLabel(res) {
+    const mine = res[NAMES[lane]];
+    const dist = res.distance_in_my_lane; // none | far | medium | close
+    const clearSide = [lane - 1, lane + 1].some((l) => l >= 0 && l <= 2 && res[NAMES[l]] === "clear");
+    if (res.on_train_roof) {
+      const sit = "on a roof";
+      const m = choose(sit, ["stay", "jump", ...(clearSide ? ["switch"] : [])], "stay");
+      return perform(m, sit, `learned: ${sit} → ${m}`, res);
+    }
+    if (mine === "train" || mine === "low_barrier" || mine === "high_barrier") {
+      if (dist === "far" || dist === "none") return; // too early to commit
+      const sit = `${mine.replace("_", " ")} ${dist}, ${clearSide ? "clear lane beside" : "no clear lane"}`;
+      const favourite = mine === "train" ? (clearSide ? "switch" : "jump") : mine === "low_barrier" ? "jump" : "roll";
+      const moves = ["jump", "roll", ...(clearSide ? ["switch"] : [])];
+      const m = choose(sit, moves, favourite);
+      return perform(m, sit, `learned: ${sit} → ${m}`, res);
+    }
+    // my lane is clear: follow the coins if they're in a clear lane beside me
+    const coinLane = NAMES.indexOf(res.coins_in);
+    if (coinLane >= 0 && coinLane !== lane && Math.abs(coinLane - lane) === 1 && res[res.coins_in] === "clear") {
+      const sit = "coins in the clear lane beside me";
+      const m = choose(sit, ["follow_coins", "stay"], "follow_coins");
+      return perform(m, sit, `learned: ${sit} → ${m}`, res);
+    }
   }
 
   async function trainNow() {
@@ -181,12 +246,20 @@
       lanes = V.analyze(img, cfg, vstate);
       if (vstate.frames <= V.WARMUP) lastWhy = "learning what the track looks like…";
       else if (m < 0.004) lastWhy = "screen not moving: waiting";
-      else { const d = V.decide(relative(lanes), lane, cfg); act(d.action, d.why, now); }
+      else {
+        const d = V.decide(relative(lanes), lane, cfg);
+        if (d.action && performance.now() - lastVertical > 500 && performance.now() - lastLane > 220) {
+          const sit = `reflex: ${d.why}`;
+          const m = choose(sit, ["obey", "ignore"], "obey");
+          if (m === "obey") act(d.action, d.why, now); else lastWhy = `learned to ignore reflex "${d.why}"`;
+          remember(sit, m);
+        } else lastWhy = d.why;
+      }
       if (mode === "learn" && coach.inflight < 2 && now - coach.lastSent > 600 && vstate.frames > V.WARMUP && m > 0.004) {
         coach.lastSent = now; sendLabel();
       }
       if (m > 0.004) stillSince = now;
-      else if (now - stillSince > 2000) { stop("crashed (screen stopped moving)"); if (repeat) restartLoop(); return; }
+      else if (now - stillSince > 2000) { blameCrash(); stop("crashed (screen stopped moving)"); if (repeat) restartLoop(); return; }
     }
     raf = requestAnimationFrame(step);
   }
@@ -259,6 +332,7 @@
       coach: { labels: coach.labels, lastLabel: coach.lastLabel, advice: coach.lastAdvice, error: coach.error,
                trained: coach.trained && { acc: coach.trained.balancedAccuracy, frames: coach.trained.frames, perClass: coach.trained.perClass },
                calibrated: !!coach.calibrated },
+      lastLesson, lessons: topLessons(),
     };
   }
   // the game frame publishes its status so the top page can show/read it
