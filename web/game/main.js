@@ -3,9 +3,10 @@ import { createEngine, PIECES, TYPE_INDEX, WIDTH, HEIGHT } from "./engine.js";
 import { audio, sfx, Particles } from "./fx.js";
 
 const CELL = 48; // internal canvas px per cell (CSS scales it)
-// [light, dark] per TYPE_INDEX
-const PALETTE = [null, ["#ff8fd0", "#c2358a"], ["#7dfff0", "#00a99d"], ["#ffe08a", "#ee8a1f"], ["#c9ff7a", "#3fb950"],
-                 ["#ff9a9a", "#e0245e"], ["#a5b0ff", "#4448dd"], ["#7fdcff", "#1b7fff"]];
+// 1984-style green phosphor: one hue, brightness does the work
+const GREEN = { hi: "#9dffb0", mid: "#33ff66", lo: "#1c9c40", dim: "#0f5a26" };
+const AMBER = { hi: "#ffe29a", mid: "#ffb000", lo: "#b87800", dim: "#6b4600" };
+const theme = () => (agentActive ? AMBER : GREEN);
 const $ = (id) => document.getElementById(id);
 
 const engine = createEngine({ autoStart: false });
@@ -57,7 +58,7 @@ function shake(level) {
   wrap.classList.remove("shake1", "shake2"); void wrap.offsetWidth;
   wrap.classList.add(level > 1 ? "shake2" : "shake1");
 }
-const colorOf = (v) => PALETTE[v][0];
+const colorOf = () => theme().mid;
 
 function onInput(action, before) {
   if (action === "left" || action === "right") sfx.move();
@@ -83,8 +84,8 @@ blockfall.on("lock", () => {
   flashRows = full; flashT = 0.28;
   full.forEach((y) => s.board[y].forEach((v, x) => fx.burst((x + 0.5) * CELL, (y + 0.5) * CELL, colorOf(v), 3 + full.length * 2, 0.8 + full.length * 0.2)));
   sfx.clear(full.length); shake(full.length >= 3 ? 2 : 1);
-  popup(["", "SINGLE", "DOUBLE", "TRIPLE", "QUAD ✦"][full.length], full.length === 4 ? "quad" : "");
-  if (combo >= 1) { sfx.combo(combo); setTimeout(() => popup(`COMBO ×${combo + 1}`, "combo"), 220); }
+  popup(["", "SINGLE", "DOUBLE", "TRIPLE", "** QUAD **"][full.length], full.length === 4 ? "quad" : "");
+  if (combo >= 1) { const c = combo; sfx.combo(c); setTimeout(() => popup(`COMBO x${c + 1}`, "combo"), 220); }
 });
 blockfall.on("lines", () => {
   const lvl = engine.getState().level;
@@ -100,49 +101,46 @@ blockfall.on("gameover", (r) => {
 });
 
 // ---------------- rendering ----------------
-function tile(ctx, x, y, size, v, alpha = 1, glow = 14) {
-  const [lt, dk] = PALETTE[v], p = 2, r = size * 0.22, s = size - p * 2;
-  ctx.save(); ctx.globalAlpha = alpha;
-  ctx.shadowColor = dk; ctx.shadowBlur = glow;
-  const gr = ctx.createLinearGradient(x, y, x + size, y + size);
-  gr.addColorStop(0, lt); gr.addColorStop(1, dk);
-  ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(x + p, y + p, s, s, r); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "rgba(255,255,255,.28)"; ctx.beginPath(); ctx.roundRect(x + p + 3, y + p + 3, s - 6, s * 0.28, r * 0.6); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x + p, y + p, s, s, r); ctx.stroke();
+// a block is a pair of brackets "[]", like the original terminal version
+function tile(ctx, x, y, size, _v, alpha = 1, glow = 12, tone = "mid") {
+  const c = theme()[tone], m = size * 0.1, t = Math.max(3, size * 0.1), w = size * 0.26;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = c; ctx.lineWidth = t; ctx.lineCap = "square";
+  ctx.shadowColor = c; ctx.shadowBlur = glow;
+  const top = y + m + 2, bot = y + size - m - 2;
+  ctx.beginPath();
+  ctx.moveTo(x + m + w, top); ctx.lineTo(x + m, top); ctx.lineTo(x + m, bot); ctx.lineTo(x + m + w, bot);
+  ctx.moveTo(x + size - m - w, top); ctx.lineTo(x + size - m, top); ctx.lineTo(x + size - m, bot); ctx.lineTo(x + size - m - w, bot);
+  ctx.stroke();
   ctx.restore();
 }
 
 function draw(dt) {
   const s = engine.getState();
   g.clearRect(0, 0, cv.width, cv.height);
-  // faint grid
-  g.strokeStyle = "rgba(160,170,255,.07)"; g.lineWidth = 1;
-  for (let x = 1; x < WIDTH; x++) { g.beginPath(); g.moveTo(x * CELL, 0); g.lineTo(x * CELL, HEIGHT * CELL); g.stroke(); }
-  for (let y = 1; y < HEIGHT; y++) { g.beginPath(); g.moveTo(0, y * CELL); g.lineTo(WIDTH * CELL, y * CELL); g.stroke(); }
-  s.board.forEach((row, y) => row.forEach((v, x) => { if (v) tile(g, x * CELL, y * CELL, CELL, v, 1, 10); }));
+  // faint phosphor dots at cell centres
+  g.fillStyle = "rgba(80,255,120,.16)";
+  for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) g.fillRect((x + .5) * CELL - 1.5, (y + .5) * CELL - 1.5, 3, 3);
+  s.board.forEach((row, y) => row.forEach((v, x) => { if (v) tile(g, x * CELL, y * CELL, CELL, v, 1, 8, "lo"); }));
   if (s.piece && s.status !== "over") {
     const gy = engine.ghostY(), idx = TYPE_INDEX[s.piece.type], cells = PIECES[s.piece.type][s.piece.rotation];
-    if (gy > s.piece.y) { // ghost: neon outline
-      g.save(); g.strokeStyle = PALETTE[idx][0]; g.globalAlpha = 0.55; g.lineWidth = 2.5; g.shadowColor = PALETTE[idx][0]; g.shadowBlur = 10;
-      for (const [dx, dy] of cells) { g.beginPath(); g.roundRect((s.piece.x + dx) * CELL + 4, (gy + dy) * CELL + 4, CELL - 8, CELL - 8, 8); g.stroke(); }
-      g.restore();
+    if (gy > s.piece.y) { // ghost: dim brackets where the piece will land
+      for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (gy + dy) * CELL, CELL, idx, 0.45, 0, "dim");
     }
-    for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (s.piece.y + dy) * CELL, CELL, idx, 1, 22);
+    for (const [dx, dy] of cells) tile(g, (s.piece.x + dx) * CELL, (s.piece.y + dy) * CELL, CELL, idx, 1, 20, "hi");
   }
   if (flashT > 0) { // line-clear flash (rows are already gone from the board; this is a lingering sweep)
     const a = flashT / 0.28;
-    flashRows.forEach((y) => { g.fillStyle = `rgba(255,255,255,${0.75 * a})`; g.fillRect(0, y * CELL, WIDTH * CELL, CELL); });
+    flashRows.forEach((y) => { g.fillStyle = `rgba(190,255,205,${0.8 * a})`; g.fillRect(0, y * CELL, WIDTH * CELL, CELL); });
   }
   fx.draw(g);
   // next queue
   ng.clearRect(0, 0, nx.width, nx.height);
   s.next.slice(0, 3).forEach((t, i) => {
-    const cells = PIECES[t][0], sz = 26, idx = TYPE_INDEX[t];
+    const cells = PIECES[t][0], sz = 30, idx = TYPE_INDEX[t];
     const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]);
     const w = (Math.max(...xs) - Math.min(...xs) + 1) * sz;
-    const ox = (nx.width - w) / 2 - Math.min(...xs) * sz, oy = 18 + i * 74 - Math.min(...ys) * sz;
-    for (const [dx, dy] of cells) tile(ng, ox + dx * sz, oy + dy * sz, sz, idx, i === 0 ? 1 : 0.7, 8);
+    const ox = (nx.width - w) / 2 - Math.min(...xs) * sz, oy = 14 + i * 84 - Math.min(...ys) * sz;
+    for (const [dx, dy] of cells) tile(ng, ox + dx * sz, oy + dy * sz, sz, idx, i === 0 ? 1 : 0.6, 6, i === 0 ? "hi" : "mid");
   });
 }
 
@@ -153,7 +151,7 @@ function ui() {
   $("level").textContent = s.level;
   $("best").textContent = Math.max(best, s.score).toLocaleString();
   $("lvlbar").style.width = `${(s.lines % 10) * 10}%`;
-  $("combo").textContent = combo >= 1 ? `×${combo + 1}` : "–";
+  $("combo").textContent = combo >= 1 ? `x${combo + 1}` : "--";
   $("combo").classList.toggle("hot", combo >= 1);
   $("btn-ai").hidden = agentActive;
   $("btn-stop-ai").hidden = !agentActive;
@@ -163,8 +161,8 @@ function ui() {
   ov.hidden = s.status === "playing";
   $("over-score").textContent = s.score.toLocaleString();
   $("over-best-val").textContent = best.toLocaleString();
-  $("btn-play").textContent = s.status === "over" ? "Play again" : s.status === "paused" ? "Resume" : "Play";
-  $("sound").textContent = audio.muted ? "🔇" : "🔊";
+  $("btn-play").textContent = s.status === "over" ? "> PLAY AGAIN" : s.status === "paused" ? "> RESUME" : "> START";
+  $("sound").textContent = audio.muted ? "SND OFF" : "SND ON";
 }
 
 // ---------------- main loop (gravity + smooth key repeat + fx) ----------------
