@@ -1,6 +1,6 @@
 # RTY Buildathon #2 · Start
 roadtoycmu
-Started: 2026-12-02T10:35:13Z (2026-12-02 10:35:13 IST)
+Started: 2026-12-02T10:35:13Z (2026-12-02 16:05:13 IST)
 Team: NPCs
 Members: Alok Ae, Kelly Martin
 Track: 01 A popular game
