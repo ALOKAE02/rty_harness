@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Surfer Agent</title>
+  <style>
+    :root { --bg: #0d1117; --fg: #e6edf3; --mut: #8b949e; --line: #30363d; --ok: #3fb950; --bad: #f85149; --acc: #f0b429; }
+    * { box-sizing: border-box; }
+    body { margin: 0; width: 320px; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, sans-serif; }
+    main { padding: 14px; }
+    h1 { margin: 0; font-size: 16px; }
+    .sub { color: var(--mut); margin: 2px 0 12px; font-size: 12px; }
+    .box { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    .label { color: var(--mut); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    #preview { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; object-fit: contain; }
+    .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    button { font: inherit; font-weight: 600; padding: 8px 0; border-radius: 6px; cursor: pointer;
+             background: #21262d; color: var(--fg); border: 1px solid var(--line); }
+    button:hover { border-color: var(--mut); }
+    #seq { width: 100%; margin-top: 6px; background: var(--acc); color: #111; border-color: var(--acc); }
+    .k-up { grid-column: 2; } .k-left { grid-column: 1; } .k-down { grid-column: 2; } .k-right { grid-column: 3; }
+    .kv { display: flex; justify-content: space-between; gap: 8px; }
+    .kv span:last-child { text-align: right; }
+    .foot { color: var(--mut); font-size: 11px; margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Surfer Agent · step 1</h1>
+    <p class="sub">Feasibility test: can it see the game and press keys?</p>
+
+    <div class="box">
+      <div class="label">1 · Can it see the game?</div>
+      <div id="status">Checking…</div>
+      <img id="preview" alt="Live preview of the captured game frame">
+      <div class="kv"><span>Frame</span><span id="host">-</span></div>
+      <div class="kv"><span>Canvas</span><span id="size">-</span></div>
+      <div class="kv"><span>Context</span><span id="ctx">-</span></div>
+    </div>
+
+    <div class="box">
+      <div class="label">2 · Does the runner react to keys?</div>
+      <div class="keys">
+        <button class="k-up" data-key="ArrowUp">↑ jump</button>
+        <button class="k-left" data-key="ArrowLeft">← left</button>
+        <button class="k-down" data-key="ArrowDown">↓ roll</button>
+        <button class="k-right" data-key="ArrowRight">right →</button>
+      </div>
+      <button id="seq">Run test sequence (← → → ← ↑ ↓)</button>
+      <div id="keymsg" class="sub" style="margin:6px 0 0"></div>
+    </div>
+
+    <div class="box">
+      <div class="label">Diagnostics · frames the extension can see</div>
+      <div id="diag" style="font: 11px/1.4 ui-monospace, Consolas, monospace; word-break: break-all;">Collecting…</div>
+    </div>
+
+    <p class="foot">Start a run in the game first, then watch the runner while you press the buttons.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

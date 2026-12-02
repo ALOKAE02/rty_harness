@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Surfer Agent (feasibility test)",
+  "version": "0.1.1",
+  "description": "Step 1: checks that we can see the runner game's frames and send it arrow keys. Runs only on Poki.",
+  "action": {
+    "default_title": "Surfer Agent",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://poki.com/*",
+        "https://*.poki.com/*",
+        "https://*.poki-gdn.com/*"
+      ],
+      "js": [
+        "page-hook.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "https://poki.com/*",
+        "https://*.poki.com/*",
+        "https://*.poki-gdn.com/*"
+      ],
+      "js": [
+        "frame-probe.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}
