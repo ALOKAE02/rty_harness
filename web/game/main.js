@@ -89,7 +89,7 @@ function ui() {
   $("lines").textContent = s.lines;
   $("level").textContent = s.level;
   const playing = s.status === "playing" || s.status === "paused";
-  $("btn-start").textContent = playing ? "Restart" : "Start";
+  $("btn-start").textContent = playing ? "Restart" : "Play yourself";
   $("btn-ai").hidden = agentActive;
   $("btn-stop-ai").hidden = !agentActive;
 }
