@@ -2,7 +2,7 @@
 
 Team **NPCs** (Alok Ae, Kelly Martin), RTY Buildathon #2, track 01. Hard deadline **7:00 PM IST, 2 Dec 2026**.
 
-**Read `PLAN.md` before doing anything.** It has the full plan, who owns which folder, and the `window.blockfall` contract both halves depend on.
+**Read `PLAN.md` before doing anything.** It has the full plan, who owns which folder, and the `window.streakline` contract both halves depend on.
 
 ## Rules
 1. Never modify, rename or delete `RTY-BRIEF.md` or `START.md`. Never rewrite history: no force-push, amend or rebase of pushed commits, or squash.

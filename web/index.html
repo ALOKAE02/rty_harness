@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Streakline · run the rails</title>
+  <meta name="description" content="Streakline: an original three-lane runner. Play it yourself, or watch an AI agent plan its way through.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <div class="hud">
+        <div class="hud-l"><b id="score">0</b><small>BEST <span id="best">0</span></small></div>
+        <div class="hud-r"><span class="chip">● <b id="coins">0</b></span><span class="chip"><b id="dist">0 m</b></span><span class="chip"><b id="speedv">0 km/h</b></span></div>
+      </div>
+      <canvas id="scene" width="960" height="560" aria-label="Game scene"></canvas>
+      <div id="ai-badge" class="badge" hidden>● AI RUNNING <small>Esc = take over</small></div>
+      <div id="overlay" class="overlay" data-state="ready">
+        <div class="ov-ready"><div class="logo">STREAK<span>LINE</span></div><p>Switch lanes · jump the low · roll under the high · never hit a train.</p></div>
+        <div class="ov-paused"><h2>Paused</h2></div>
+        <div class="ov-over"><h2>Crashed!</h2><div class="final" id="over-score">0</div><div id="over-best" class="newbest" hidden>★ New best</div><p id="over-stats" class="mut"></p></div>
+        <button id="btn-play" class="primary">Play yourself</button>
+        <small class="mut">or press <kbd>Enter</kbd></small>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <label>Controls</label>
+        <ul class="keys"><li><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> switch lane</li><li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Space</kbd> jump</li><li><kbd>↓</kbd> / <kbd>S</kbd> roll</li><li><kbd>P</kbd> pause · <kbd>M</kbd> sound · swipe on touch</li></ul>
+      </div>
+      <div class="card ai">
+        <label>AI agent</label>
+        <button id="btn-ai" class="ai">Let the AI run</button>
+        <button id="btn-stop-ai" class="stop" hidden>Stop AI</button>
+        <p id="agent-msg" class="note" role="status"></p>
+        <p class="note">Or use the <b>Streakline AI extension</b>: click its icon, then <b>Take over</b>.</p>
+      </div>
+      <div class="card"><label>Agent stats</label><div id="agent-stats"><span class="note">No AI runs yet.</span></div></div>
+      <button id="sound" class="ghost">Sound on</button>
+    </aside>
+  </main>
+  <footer>NPCs · RTY Buildathon #2 · roadtoycmu</footer>
+  <script type="module" src="game/main.js"></script>
+</body>
+</html>
