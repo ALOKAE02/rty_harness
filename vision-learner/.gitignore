@@ -1,0 +1,7 @@
+lanes/
+deaths/
+experience.npz
+play_log.jsonl
+runs.json
+zones.png
+__pycache__/
